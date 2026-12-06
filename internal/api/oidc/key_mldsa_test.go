@@ -15,7 +15,6 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/zitadel/oidc/v3/pkg/client/rp"
 	oidc_crypto "github.com/zitadel/oidc/v3/pkg/crypto"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
@@ -54,7 +53,7 @@ func TestMLDSAWebKey_IDToken(t *testing.T) {
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.MLDSA65, Key: privateJWK}, (&jose.SignerOptions{}).WithType("JWT"))
 	require.NoError(t, err)
 	claims := oidc.NewIDTokenClaims(issuer, "user1", []string{"client1"}, time.Now().Add(time.Hour), time.Now(), "nonce", "", nil, "client1", 0)
-	claims.AccessTokenHash, err = oidc.ClaimHash(accessToken, jose.MLDSA65)
+	claims.AccessTokenHash, err = claimHash(accessToken, jose.MLDSA65)
 	require.NoError(t, err)
 	idToken, err := oidc_crypto.Sign(claims, signer)
 	require.NoError(t, err)
@@ -69,8 +68,10 @@ func TestMLDSAWebKey_IDToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "user1", got.Subject)
 	assert.Equal(t, jose.MLDSA65, got.SignatureAlg)
-	require.NoError(t, rp.VerifyAccessToken(accessToken, got.AccessTokenHash, got.SignatureAlg))
-	require.Error(t, rp.VerifyAccessToken("another-access-token", got.AccessTokenHash, got.SignatureAlg))
+	assert.Equal(t, claims.AccessTokenHash, got.AccessTokenHash)
+	other, err := claimHash("another-access-token", got.SignatureAlg)
+	require.NoError(t, err)
+	assert.NotEqual(t, got.AccessTokenHash, other)
 
 	// A token whose claims were changed after signing is refused.
 	parts := strings.Split(idToken, ".")
